@@ -2,6 +2,12 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+typedef struct {
+  size_t size;
+  size_t capacity;
+  HeapNode **array;
+} Heap;
+
 HeapNode *newNode(char data, size_t freq) {
   HeapNode *temp = calloc(1, sizeof(HeapNode));
   temp->data = data;
@@ -64,7 +70,7 @@ void insertHeap(Heap *heap, HeapNode *node) {
 
 void buildHeap(Heap *heap) {
   size_t n = heap->size - 1;
-  size_t i;
+  int i;
   for (i = (n - 1) / 2; i >= 0; --i)
     heapify(heap, i);
 }
@@ -75,7 +81,8 @@ Heap *createAndBuildHeap(char *data, size_t *freq, size_t size) {
   Heap *heap = createHeap(size);
 
   for (int i = 0; i < size; ++i)
-    heap->array[i] = newNode(data[i], freq[i]);
+    if (freq[i] > 0)
+      heap->array[i] = newNode(data[i], freq[i]);
 
   heap->size = size;
   buildHeap(heap);
@@ -84,9 +91,7 @@ Heap *createAndBuildHeap(char *data, size_t *freq, size_t size) {
 
 HeapNode *buildHuffmanTree(char data[], size_t freq[], size_t size) {
   HeapNode *left, *right, *top;
-
   Heap *heap = createAndBuildHeap(data, freq, size);
-
   while (!isSizeOne(heap)) {
     left = extractMin(heap);
     right = extractMin(heap);

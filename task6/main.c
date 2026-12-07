@@ -1,3 +1,4 @@
+#include "huffman.h"
 #include "runLength.h"
 #include <stddef.h>
 #include <stdio.h>
@@ -17,10 +18,10 @@ char *getFileLabel(char *filename, char *suffix) {
   return fileLabel;
 }
 
-void encode(size_t *bytesRead, FILE *readFile, char *buffer, char *filename) {
-  char *fileLabel = getFileLabel(filename, ".lucybzip");
+char *runLengthEncode(size_t *bytesRead, FILE *readFile, char *buffer,
+                      char *filename) {
+  char *fileLabel = getFileLabel(filename, ".temp");
   FILE *writeFile = fopen(fileLabel, "wb");
-  free(fileLabel);
   while ((*bytesRead = fread(buffer, 1, CHUNK_READ_SIZE, readFile)) > 0) {
     char *output;
     size_t outputLen = encodeRL(&output, buffer, *bytesRead);
@@ -29,9 +30,11 @@ void encode(size_t *bytesRead, FILE *readFile, char *buffer, char *filename) {
     free(output);
   }
   fclose(writeFile);
+  return fileLabel;
 }
 
-void decode(size_t *bytesRead, FILE *readFile, char *buffer, char *filename) {
+void runLengthDecode(size_t *bytesRead, FILE *readFile, char *buffer,
+                     char *filename) {
   char *fileLabel = getFileLabel(filename, "Out.txt");
   FILE *writeFile = fopen(fileLabel, "wb");
   free(fileLabel);
@@ -45,6 +48,34 @@ void decode(size_t *bytesRead, FILE *readFile, char *buffer, char *filename) {
     free(output);
   }
   fclose(writeFile);
+}
+
+#define MAX_BYTE 256
+HeapNode *huffmanInit(size_t *bytesRead, FILE *readFile, char *buffer,
+                      char *filename) {
+  // Create an array which functions as a map of chars and their frequencies.
+  size_t counts[MAX_BYTE];
+  for (int i = 0; i < MAX_BYTE; ++i)
+    counts[i] = 0;
+  while ((*bytesRead = fread(buffer, 1, CHUNK_READ_SIZE, readFile)) > 0)
+    for (size_t i = 0; i < CHUNK_READ_SIZE; ++i)
+      ++counts[(unsigned char)(buffer[i])];
+
+  // Creates arrays of each observed byte and their frequency.
+  size_t size = 0;
+  char *bytes = malloc(sizeof(char));
+  size_t *freq = malloc(sizeof(size_t));
+  for (int i = 0; i < MAX_BYTE; ++i)
+    if (counts[i] > 0) {
+      ++size;
+      bytes = (char *)realloc(bytes, sizeof(char[size]));
+      bytes[size - 1] = (char)i;
+      freq = (size_t *)realloc(freq, sizeof(size_t[size]));
+      freq[size - 1] = counts[i];
+    }
+
+  // Creates a huffman tree
+  return buildHuffmanTree(bytes, freq, size);
 }
 
 int main(int argc, char *argv[]) {
@@ -67,9 +98,12 @@ int main(int argc, char *argv[]) {
 
   size_t bytesRead;
   if (strcmp(flag, "-e") == 0 || strcmp(flag, "--encode") == 0) {
-    encode(&bytesRead, readFile, buffer, filename);
+    char *fileLabel = runLengthEncode(&bytesRead, readFile, buffer, filename);
+    readFile = fopen(fileLabel, "rb");
+    HeapNode *huffmanTree =
+        huffmanInit(&bytesRead, readFile, buffer, fileLabel);
   } else if (strcmp(flag, "-d") == 0 || strcmp(flag, "--decode") == 0) {
-    decode(&bytesRead, readFile, buffer, filename);
+    runLengthDecode(&bytesRead, readFile, buffer, filename);
   } else {
     printf(
         "\nThe valid flags are: '-e' or '--encode' /// '-d' or '--decode'\n");
